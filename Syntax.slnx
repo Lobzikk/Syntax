@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Client/Client.csproj">
+    <Deploy Solution="Debug|*" />
+  </Project>
+  <Project Path="Server/Server.csproj" />
+  <Project Path="Shared/Shared.csproj" />
+</Solution>
