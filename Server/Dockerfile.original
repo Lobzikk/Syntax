@@ -1,0 +1,18 @@
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
+USER $APP_UID
+WORKDIR /app
+EXPOSE 8080
+
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /src
+COPY Syntax.Shared/Syntax.Shared.csproj Syntax.Shared/
+COPY Syntax.Server/Syntax.Server.csproj Syntax.Server/
+RUN dotnet restore Syntax.Server/Syntax.Server.csproj
+COPY Syntax.Shared/ Syntax.Shared/
+COPY Syntax.Server/ Syntax.Server/
+RUN dotnet publish Syntax.Server/Syntax.Server.csproj -c Release -o /app/publish /p:UseAppHost=false
+
+FROM base AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+ENTRYPOINT ["dotnet", "Syntax.Server.dll"]

@@ -1,6 +1,11 @@
-@Server_HostAddress = http://localhost:5078
-
-GET {{Server_HostAddress}}/weatherforecast/
-Accept: application/json
+@Server_HostAddress = http://localhost:5000
 
 ###
+
+POST {{Server_HostAddress}}/api/tags/new
+Content-type: application/json
+
+{
+    "name" : "test",
+    "color" : "#bbb"
+}

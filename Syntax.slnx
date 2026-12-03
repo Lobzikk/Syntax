@@ -1,6 +1,13 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".env" />
+    <File Path="README.md" />
+  </Folder>
   <Project Path="Client/Client.csproj">
     <Deploy Solution="Debug|*" />
+  </Project>
+  <Project Path="docker-compose.dcproj">
+    <Build />
   </Project>
   <Project Path="Server/Server.csproj" />
   <Project Path="Shared/Shared.csproj" />

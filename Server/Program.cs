@@ -1,3 +1,9 @@
+using DotNetEnv;
+using Npgsql;
+
+using Server.Data;
+using Microsoft.EntityFrameworkCore;
+using Server.Services;
 
 namespace Server
 {
@@ -5,27 +11,39 @@ namespace Server
     {
         public static void Main(string[] args)
         {
+            if (Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") != "true")
+                Env.TraversePath().Load();
+
             var builder = WebApplication.CreateBuilder(args);
+
+            var connectionString = new NpgsqlConnectionStringBuilder
+            {
+                Host = Environment.GetEnvironmentVariable("POSTGRES_HOST") ?? "localhost",
+                Port = int.Parse(Environment.GetEnvironmentVariable("POSTGRES_PORT") ?? "5432"),
+                Database = Environment.GetEnvironmentVariable("POSTGRES_DB") ?? "syntaxdb",
+                Username = Environment.GetEnvironmentVariable("POSTGRES_USER") ?? "postgres",
+                Password = Environment.GetEnvironmentVariable("POSTGRES_PASSWORD") ?? "realpassword",
+            }.ConnectionString;
 
             // Add services to the container.
 
             builder.Services.AddControllers();
-            // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-            builder.Services.AddOpenApi();
+
+            builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+
+            builder.Services.AddScoped<ITagService, TagService>();
+            builder.Services.AddScoped<IFileService, FileService>();
+            builder.Services.AddScoped<IGraphService, GraphService>();
 
             var app = builder.Build();
 
-            // Configure the HTTP request pipeline.
-            if (app.Environment.IsDevelopment())
+            using (var scope = app.Services.CreateScope())
             {
-                app.MapOpenApi();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                db.Database.Migrate();
             }
 
-            app.UseAuthorization();
-
-
             app.MapControllers();
-
             app.Run();
         }
     }
