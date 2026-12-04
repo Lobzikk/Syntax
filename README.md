@@ -21,7 +21,7 @@ API на ASP.NET Core с базой данных PostgreSQL, запускает�
 2. Создайте файл `.env` из шаблона:
 
    ```
-   cp .env.example .env
+   cp .env-examples .env
    ```
 
    В Windows PowerShell: `copy .env.example .env`
