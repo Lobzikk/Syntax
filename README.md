@@ -24,7 +24,7 @@ API на ASP.NET Core с базой данных PostgreSQL, запускает�
    cp .env-examples .env
    ```
 
-   В Windows PowerShell: `copy .env.example .env`
+   В Windows PowerShell: `copy .env-examples .env`
 
    При желании измените пароли и порты в `.env`.
 
