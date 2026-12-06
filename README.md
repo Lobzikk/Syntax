@@ -29,6 +29,8 @@
 
 - [Команда](#команда)
 
+- [Технологии](#технологии)
+
 <br>
 
 ## Цель проекта
@@ -128,3 +130,23 @@ docker compose down -v
 | Frontend             | Сапотницкий Родион  | @bl00dyange1                       |
 | Quality Assurance    | Рикарду Розариу     | @rosarioricardo                    |  
 
+<br>
+
+## Технологии
+
+**Frontend:**
+- Razor
+
+**Backend:**
+- C#
+- ASP.NET
+
+**Database:**
+- PostgreSQL
+
+**Design:**
+- Figma
+
+**Tools:**
+- Docker
+- Git
