@@ -35,6 +35,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "${API_PORT}:8080"
+    volumes:
+      - filedata:/app/filedata
 
 volumes:
   pgdata:
+  filedata:

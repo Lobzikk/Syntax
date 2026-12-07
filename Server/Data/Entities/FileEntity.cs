@@ -12,7 +12,7 @@
                 return Path + Name;
             }
         }
-        private FileEntity() { }
+        public FileEntity() { }
         public long Size { get; set; }
         public string StoragePath { get; set; } = string.Empty;
         public List<TagEntity> Tags { get; set; } = [];

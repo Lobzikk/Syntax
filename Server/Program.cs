@@ -34,6 +34,7 @@ namespace Server
             builder.Services.AddScoped<ITagService, TagService>();
             builder.Services.AddScoped<IFileService, FileService>();
             builder.Services.AddScoped<IGraphService, GraphService>();
+            builder.Services.AddScoped<IFileStorageService, FileStorageService>();
 
             var app = builder.Build();
 
