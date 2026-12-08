@@ -1,0 +1,59 @@
+@Server_HostAddress = http://localhost:5000
+
+### ТЕСТ 01 — Получить список всех тегов
+GET {{Server_HostAddress}}/api/tags
+Accept: application/json
+
+### ТЕСТ 02 — Создать новую метку (красная)
+POST {{Server_HostAddress}}/api/tags/new
+Content-Type: application/json
+
+{
+  "name": "QA Test Tag",
+  "color": "#ff0000"
+}
+
+### ТЕСТ 03 — Создать метку с тем же именем (проверка дубликатов)
+POST {{Server_HostAddress}}/api/tags/new
+Content-Type: application/json
+
+{
+  "name": "QA Test Tag",
+  "color": "#00ff00"
+}
+
+### ТЕСТ 04 — Получить все метки (проверка, что создалась только одна)
+GET {{Server_HostAddress}}/api/tags
+Accept: application/json
+
+### ТЕСТ 05 — Создать вторую метку (синяя)
+POST {{Server_HostAddress}}/api/tags/new
+Content-Type: application/json
+
+{
+  "name": "QA Second Tag",
+  "color": "#0000ff"
+}
+
+### ТЕСТ 06 — Заменить весь список тегов (PUT)
+PUT {{Server_HostAddress}}/api/tags
+Content-Type: application/json
+
+[
+  {
+    "name": "QA Replaced Tag",
+    "color": "#123456"
+  }
+]
+
+### ТЕСТ 07 — Получить список после замены (должна остаться только QA Replaced Tag)
+GET {{Server_HostAddress}}/api/tags
+Accept: application/json
+
+### ТЕСТ 08 — Удалить метку по имени
+DELETE {{Server_HostAddress}}/api/tags/delete?names=QA%20Replaced%20Tag
+Accept: application/json
+
+### ТЕСТ 09 — Получить список после удаления (должен быть пустым)
+GET {{Server_HostAddress}}/api/tags
+Accept: application/json
