@@ -2,6 +2,8 @@
 
 # This stage is used when running from VS in fast mode (Default for Debug configuration)
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
+USER root
+RUN mkdir -p /app/filedata && chown -R $APP_UID:$APP_UID /app/filedata
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080

@@ -32,10 +32,10 @@ namespace Server.Services
         {
             string name = request.Name;
 
-            var existing = _db.Tags.FirstOrDefaultAsync(t => t.Name == name);
+            var existing = await _db.Tags.FirstOrDefaultAsync(t => t.Name == name);
 
             if (existing != null)
-                return new TagDto { Name = name };
+                return new TagDto { Color = existing.Color, Id = existing.Id, Name = existing.Name };
 
             var entity = new TagEntity { Name = name };
 
