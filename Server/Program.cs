@@ -25,9 +25,10 @@ namespace Server
                 Password = Environment.GetEnvironmentVariable("POSTGRES_PASSWORD") ?? "realpassword",
             }.ConnectionString;
 
-            // Add services to the container.
-
             builder.Services.AddControllers();
+
+            builder.Services.AddEndpointsApiExplorer();
+            builder.Services.AddSwaggerGen();
 
             builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 
@@ -36,6 +37,9 @@ namespace Server
             builder.Services.AddScoped<IGraphService, GraphService>();
 
             var app = builder.Build();
+
+            app.UseSwagger();
+            app.UseSwaggerUI();
 
             using (var scope = app.Services.CreateScope())
             {
