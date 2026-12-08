@@ -6,6 +6,7 @@ using Shared.Dtos;
 namespace Server.Controllers
 {
     [Route("api/graph")]
+    [Route("graph")]
     [ApiController]
     public class GraphController : ControllerBase
     {

@@ -28,6 +28,36 @@ namespace Server.Services
             _fileStorage = fileStorage;
         }
 
+        private static string NormalizeDirectoryPath(string path)
+        {
+            if (!path.StartsWith('/'))
+                path = '/' + path;
+            if (!path.EndsWith('/'))
+                path += '/';
+            return path;
+        }
+
+        private async Task SetFileTagsAsync(FileEntity file, List<string> tagNames, CancellationToken ct)
+        {
+            var names = tagNames.Distinct(StringComparer.Ordinal).ToList();
+            var tags = await _db.Tags
+                .Where(tag => names.Contains(tag.Name))
+                .ToDictionaryAsync(tag => tag.Name, StringComparer.Ordinal, ct);
+
+            file.Tags.Clear();
+            foreach (var name in names)
+            {
+                if (!tags.TryGetValue(name, out var tag))
+                {
+                    tag = new TagEntity { Name = name };
+                    _db.Tags.Add(tag);
+                    tags.Add(name, tag);
+                }
+
+                file.Tags.Add(tag);
+            }
+        }
+
         public async Task AddLinkAsync(int firstId, int secondId)
         {
             if (firstId == secondId)
@@ -65,12 +95,7 @@ namespace Server.Services
 
         public async Task<FileDto> SaveFileAsync(string name, string path, long size, Stream content, List<string>? tagNames, CancellationToken ct)
         {
-            // Normalize the path to ensure it starts and ends with '/'
-            var normalizedPath = path;
-            if (!normalizedPath.StartsWith('/'))
-                normalizedPath = '/' + normalizedPath;
-            if (!normalizedPath.EndsWith('/'))
-                normalizedPath = normalizedPath + '/';
+            var normalizedPath = NormalizeDirectoryPath(path);
 
             // Check if a file with the same name and path already exists
             var existingFileEntity = await _db.Files
@@ -85,7 +110,7 @@ namespace Server.Services
                 fileEntity = existingFileEntity;
                 
                 // Save new content to storage and get the new key
-                var newStorageKey = await _fileStorage.SaveFileAsync(content, name, "filedata");
+                var newStorageKey = await _fileStorage.SaveFileAsync(content);
                 
                 // Store old storage path for cleanup after successful DB update
                 var oldStoragePath = fileEntity.StoragePath;
@@ -94,25 +119,9 @@ namespace Server.Services
                 fileEntity.Size = size;
                 fileEntity.StoragePath = newStorageKey;
                 
-                // Handle tags if provided (remove old tags and add new ones)
                 if (tagNames != null)
-                {
-                    // Remove existing tags
-                    fileEntity.Tags.Clear();
-                    
-                    // Add new tags
-                    foreach (var tagName in tagNames)
-                    {
-                        var tag = await _db.Tags.FirstOrDefaultAsync(t => t.Name == tagName, ct);
-                        if (tag == null)
-                        {
-                            tag = new TagEntity { Name = tagName };
-                            _db.Tags.Add(tag);
-                        }
-                        fileEntity.Tags.Add(tag);
-                    }
-                }
-                
+                    await SetFileTagsAsync(fileEntity, tagNames, ct);
+
                 // Save changes to database first
                 await _db.SaveChangesAsync();
                 
@@ -131,12 +140,15 @@ namespace Server.Services
                     Path = normalizedPath,
                     Size = size
                 };
-                
+
+                if (tagNames != null)
+                    await SetFileTagsAsync(fileEntity, tagNames, ct);
+
                 _db.Files.Add(fileEntity);
                 await _db.SaveChangesAsync();
                 
                 // Save file content to storage
-                var storageKey = await _fileStorage.SaveFileAsync(content, name, "filedata");
+                var storageKey = await _fileStorage.SaveFileAsync(content);
                 
                 // Update the entity with storage information
                 fileEntity.StoragePath = storageKey;
@@ -155,9 +167,10 @@ namespace Server.Services
 
         public async Task<List<FileDto>> GetFilesInDirectoryAsync(string path, CancellationToken ct)
         {
+            var normalizedPath = NormalizeDirectoryPath(path);
             var files = await _db.Files
                 .AsNoTracking()
-                .Where(f => f.Path == path)
+                .Where(f => f.Path == normalizedPath)
                 .ToListAsync(ct);
                 
             return files.Select(f => new FileDto 
@@ -170,12 +183,21 @@ namespace Server.Services
             }).ToList();
         }
 
+        private static string EscapeLikePattern(string value)
+        {
+            return value
+                .Replace("\\", "\\\\", StringComparison.Ordinal)
+                .Replace("%", "\\%", StringComparison.Ordinal)
+                .Replace("_", "\\_", StringComparison.Ordinal);
+        }
+
         public async Task<List<FileDto>> FindFilesAsync(string path, List<string>? tags, string? nameQuery, CancellationToken ct)
         {
-            var query = _db.Files.AsNoTracking().Where(f => f.Path == path);
+            var normalizedPath = NormalizeDirectoryPath(path);
+            var query = _db.Files.AsNoTracking().Where(f => f.Path == normalizedPath);
             
             if (!string.IsNullOrEmpty(nameQuery))
-                query = query.Where(f => f.Name.Contains(nameQuery));
+                query = query.Where(f => EF.Functions.ILike(f.Name, $"%{EscapeLikePattern(nameQuery)}%", "\\"));
                 
             if (tags != null && tags.Count > 0)
                 query = query.Where(f => f.Tags.Any(t => tags.Contains(t.Name)));

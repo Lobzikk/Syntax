@@ -60,7 +60,7 @@ namespace Server.Controllers
             return Ok(new { Path = path });
         }
 
-        [HttpGet("{id}/download")]
+        [HttpGet("{id:int}/download")]
         public async Task<IActionResult> DownloadFile(int id, CancellationToken ct)
         {
             try 
@@ -83,7 +83,7 @@ namespace Server.Controllers
             }
         }
 
-        [HttpDelete("{id}")]
+        [HttpDelete("{id:int}")]
         public async Task<IActionResult> DeleteFile(int id, CancellationToken ct)
         {
             await _fileService.DeleteFileAsync(id, ct);

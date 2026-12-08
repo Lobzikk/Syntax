@@ -4,7 +4,7 @@ namespace Server.Services
 {
     public interface IFileStorageService
     {
-        Task<string> SaveFileAsync(Stream content, string fileName, string basePath);
+        Task<string> SaveFileAsync(Stream content);
         Task<Stream?> GetFileStreamAsync(string storagePath);
         Task<bool> DeleteFileAsync(string storagePath);
         Task<long> GetFileSizeAsync(string storagePath);

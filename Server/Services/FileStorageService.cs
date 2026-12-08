@@ -8,128 +8,87 @@ namespace Server.Services
 
         public FileStorageService(string basePath = "filedata")
         {
-            _basePath = basePath;
-            // Ensure the base path exists
+            _basePath = Path.GetFullPath(basePath);
             Directory.CreateDirectory(_basePath);
         }
 
-        public async Task<string> SaveFileAsync(Stream content, string fileName, string basePath)
+        private string? ResolvePath(string relativePath)
         {
-            var fullPath = Path.Combine(basePath, _basePath);
-            Directory.CreateDirectory(fullPath);
+            var fullPath = Path.GetFullPath(Path.Combine(_basePath, relativePath));
+            var relativeToBase = Path.GetRelativePath(_basePath, fullPath);
+            if (Path.IsPathRooted(relativeToBase)
+                || relativeToBase == ".."
+                || relativeToBase.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || relativeToBase.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal))
+                return null;
 
-            // Generate a safe filename on server side (no user input in disk filename)
+            return fullPath;
+        }
+
+        private string? ResolveExistingFilePath(string storagePath)
+        {
+            var path = ResolvePath(storagePath);
+            if (path == null)
+                return null;
+            if (File.Exists(path))
+                return path;
+
+            var legacyPath = ResolvePath(Path.Combine("filedata", storagePath));
+            return legacyPath != null && File.Exists(legacyPath) ? legacyPath : path;
+        }
+
+        public async Task<string> SaveFileAsync(Stream content)
+        {
             var storageKey = Guid.NewGuid().ToString("N") + ".blob";
-            var filePath = Path.Combine(fullPath, storageKey);
-            
-            // Ensure the final path is within our base directory to prevent Path Traversal attacks
-            var absoluteBasePath = Path.GetFullPath(_basePath);
-            var absoluteFilePath = Path.GetFullPath(filePath);
-            if (!absoluteFilePath.StartsWith(absoluteBasePath, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ArgumentException("Invalid file path - potential Path Traversal attack detected");
-            }
-
-            // Write to temporary file first and then atomically move it
+            var filePath = Path.Combine(_basePath, storageKey);
             var tempFilePath = filePath + ".tmp";
             using var fileStream = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None);
             await content.CopyToAsync(fileStream);
-            
-            // Atomically move the temporary file to its final location (overwrites any existing)
             File.Move(tempFilePath, filePath, overwrite: true);
-
             return storageKey;
         }
 
-        public async Task<Stream?> GetFileStreamAsync(string storagePath)
+        public Task<Stream?> GetFileStreamAsync(string storagePath)
         {
-            var fullPath = Path.Combine(_basePath, storagePath);
-            
-            // Ensure path is safe from traversal attacks
-            var absoluteBasePath = Path.GetFullPath(_basePath);
-            var absoluteFilePath = Path.GetFullPath(fullPath);
-            if (!absoluteFilePath.StartsWith(absoluteBasePath, StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-            
-            if (!File.Exists(fullPath))
-                return null;
-
-            return new FileStream(fullPath, FileMode.Open);
+            var fullPath = ResolveExistingFilePath(storagePath);
+            Stream? stream = fullPath != null && File.Exists(fullPath)
+                ? new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                : null;
+            return Task.FromResult(stream);
         }
 
-        public async Task<bool> DeleteFileAsync(string storagePath)
+        public Task<bool> DeleteFileAsync(string storagePath)
         {
-            var fullPath = Path.Combine(_basePath, storagePath);
+            var fullPath = ResolveExistingFilePath(storagePath);
+            if (fullPath == null || !File.Exists(fullPath))
+                return Task.FromResult(false);
 
-            // Ensure path is safe from traversal attacks
-            var absoluteBasePath = Path.GetFullPath(_basePath);
-            var absoluteFilePath = Path.GetFullPath(fullPath);
-            if (!absoluteFilePath.StartsWith(absoluteBasePath, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            if (File.Exists(fullPath))
-            {
-                File.Delete(fullPath);
-                return true;
-            }
-
-            return false;
+            File.Delete(fullPath);
+            return Task.FromResult(true);
         }
 
-        public async Task<long> GetFileSizeAsync(string storagePath)
+        public Task<long> GetFileSizeAsync(string storagePath)
         {
-            var fullPath = Path.Combine(_basePath, storagePath);
-
-            // Ensure path is safe from traversal attacks
-            var absoluteBasePath = Path.GetFullPath(_basePath);
-            var absoluteFilePath = Path.GetFullPath(fullPath);
-            if (!absoluteFilePath.StartsWith(absoluteBasePath, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new FileNotFoundException("File not found", storagePath);
-            }
-
-            if (!File.Exists(fullPath))
+            var fullPath = ResolveExistingFilePath(storagePath);
+            if (fullPath == null || !File.Exists(fullPath))
                 throw new FileNotFoundException("File not found", storagePath);
 
-            var fileInfo = new FileInfo(fullPath);
-            return fileInfo.Length;
+            return Task.FromResult(new FileInfo(fullPath).Length);
         }
 
-        public async Task<bool> FileExistsAsync(string storagePath)
+        public Task<bool> FileExistsAsync(string storagePath)
         {
-            var fullPath = Path.Combine(_basePath, storagePath);
-            
-            // Ensure path is safe from traversal attacks
-            var absoluteBasePath = Path.GetFullPath(_basePath);
-            var absoluteFilePath = Path.GetFullPath(fullPath);
-            if (!absoluteFilePath.StartsWith(absoluteBasePath, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            return File.Exists(fullPath);
+            var fullPath = ResolveExistingFilePath(storagePath);
+            return Task.FromResult(fullPath != null && File.Exists(fullPath));
         }
 
-        public async Task<IEnumerable<string>> ListFilesInDirectoryAsync(string directoryPath)
+        public Task<IEnumerable<string>> ListFilesInDirectoryAsync(string directoryPath)
         {
-            var fullPath = Path.Combine(_basePath, directoryPath);
-            
-            // Ensure path is safe from traversal attacks
-            var absoluteBasePath = Path.GetFullPath(_basePath);
-            var absoluteFilePath = Path.GetFullPath(fullPath);
-            if (!absoluteFilePath.StartsWith(absoluteBasePath, StringComparison.OrdinalIgnoreCase))
-            {
-                return Enumerable.Empty<string>();
-            }
-            
-            if (!Directory.Exists(fullPath))
-                return Enumerable.Empty<string>();
+            var fullPath = ResolvePath(directoryPath);
+            if (fullPath == null || !Directory.Exists(fullPath))
+                return Task.FromResult<IEnumerable<string>>(Enumerable.Empty<string>());
 
-            return Directory.GetFiles(fullPath).Select(Path.GetFileName);
+            return Task.FromResult<IEnumerable<string>>(Directory.GetFiles(fullPath).Select(Path.GetFileName));
         }
     }
 }
