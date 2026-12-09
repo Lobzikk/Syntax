@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using Client.Services;
+using Microsoft.Extensions.Logging;
 
 namespace Client
 {
@@ -15,6 +16,15 @@ namespace Client
                 });
 
             builder.Services.AddMauiBlazorWebView();
+
+            var configuredApiUrl = Environment.GetEnvironmentVariable("SYNTAX_API_BASE_URL");
+            var apiBaseAddress = Uri.TryCreate(configuredApiUrl?.TrimEnd('/') + "/", UriKind.Absolute, out var configuredUri)
+                && configuredUri.Scheme is "http" or "https"
+                ? configuredUri
+                : new Uri("http://localhost:5000/");
+
+            builder.Services.AddSingleton(new HttpClient { BaseAddress = apiBaseAddress });
+            builder.Services.AddSingleton<SyntaxApiClient>();
 
 #if DEBUG
     		builder.Services.AddBlazorWebViewDeveloperTools();

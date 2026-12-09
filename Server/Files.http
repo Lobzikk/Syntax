@@ -1,0 +1,428 @@
+@host = http://localhost:5000
+
+# Run the requests top to bottom: later ones use ids returned by earlier ones.
+# Assumption: the file DTO is serialized with an "id" property ({{request.response.body.$.id}}).
+# If your DTO names it differently, change the JSONPath ($.id) accordingly.
+
+############################################################
+# 0. PREPARATION: tags (the tags controller has no /api prefix)
+############################################################
+
+### Create tag "docs"
+POST {{host}}/api/tags/new
+Content-Type: application/json
+
+{
+    "name": "docs"
+}
+
+### Create tag "work"
+POST {{host}}/api/tags/new
+Content-Type: application/json
+
+{
+    "name": "work"
+}
+
+### Create tag "personal"
+POST {{host}}/api/tags/new
+Content-Type: application/json
+
+{
+    "name": "personal"
+}
+
+############################################################
+# 1. POST /api/files/cat : create or replace a file
+############################################################
+
+### 1.1 Upload hello.txt to "docs" with two tags -> 200 + file DTO
+# @name uploadHello
+POST {{host}}/api/files/cat
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="path"
+
+docs
+--WebAppBoundary
+Content-Disposition: form-data; name="name"
+
+hello.txt
+--WebAppBoundary
+Content-Disposition: form-data; name="tags"
+
+docs
+--WebAppBoundary
+Content-Disposition: form-data; name="tags"
+
+work
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="hello.txt"
+Content-Type: text/plain
+
+Hello, world! This is the first version.
+--WebAppBoundary--
+
+### 1.2 Upload notes.md to "docs" with one tag -> 200
+# @name uploadNotes
+POST {{host}}/api/files/cat
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="path"
+
+docs
+--WebAppBoundary
+Content-Disposition: form-data; name="name"
+
+notes.md
+--WebAppBoundary
+Content-Disposition: form-data; name="tags"
+
+personal
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="notes.md"
+Content-Type: text/markdown
+
+# My notes
+
+- item one
+- item two
+--WebAppBoundary--
+
+### 1.3 Upload a file without tags to another directory "docs/sub" -> 200
+# @name uploadNested
+POST {{host}}/api/files/cat
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="path"
+
+docs/sub
+--WebAppBoundary
+Content-Disposition: form-data; name="name"
+
+nested.txt
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="nested.txt"
+Content-Type: text/plain
+
+I live in a subdirectory.
+--WebAppBoundary--
+
+### 1.4 Replace: same name and path as 1.1, new content -> 200, same id expected, size changes
+# @name replaceHello
+POST {{host}}/api/files/cat
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="path"
+
+docs
+--WebAppBoundary
+Content-Disposition: form-data; name="name"
+
+hello.txt
+--WebAppBoundary
+Content-Disposition: form-data; name="tags"
+
+docs
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="hello.txt"
+Content-Type: text/plain
+
+Hello, world! This is the SECOND version and it is longer than the first one.
+--WebAppBoundary--
+
+### 1.5 Upload with a tag that was never created -> depends on your service
+# (either the tag is created automatically -> 200, or an error is returned)
+POST {{host}}/api/files/cat
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="path"
+
+docs
+--WebAppBoundary
+Content-Disposition: form-data; name="name"
+
+unknown-tag.txt
+--WebAppBoundary
+Content-Disposition: form-data; name="tags"
+
+this-tag-does-not-exist
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="unknown-tag.txt"
+Content-Type: text/plain
+
+Testing a tag that does not exist yet.
+--WebAppBoundary--
+
+### 1.6 Empty file -> 400 "No file provided"
+POST {{host}}/api/files/cat
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="path"
+
+docs
+--WebAppBoundary
+Content-Disposition: form-data; name="name"
+
+empty.txt
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="empty.txt"
+Content-Type: text/plain
+
+
+--WebAppBoundary--
+
+### 1.7 No file part at all -> 400 (automatic validation)
+POST {{host}}/api/files/cat
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="path"
+
+docs
+--WebAppBoundary
+Content-Disposition: form-data; name="name"
+
+nofile.txt
+--WebAppBoundary--
+
+### 1.8 Missing "path" field -> 400
+POST {{host}}/api/files/cat
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="name"
+
+nopath.txt
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="nopath.txt"
+Content-Type: text/plain
+
+No path given.
+--WebAppBoundary--
+
+### 1.9 Missing "name" field -> 400
+POST {{host}}/api/files/cat
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="path"
+
+docs
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="noname.txt"
+Content-Type: text/plain
+
+No name given.
+--WebAppBoundary--
+
+### 1.10 Path traversal attempt -> should be rejected (400) or sanitized, NEVER written outside the storage folder
+POST {{host}}/api/files/cat
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="path"
+
+../../etc
+--WebAppBoundary
+Content-Disposition: form-data; name="name"
+
+../../evil.txt
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="evil.txt"
+Content-Type: text/plain
+
+This must not escape the storage directory.
+--WebAppBoundary--
+
+### 1.11 Wrong content type (JSON instead of multipart) -> 415
+POST {{host}}/api/files/cat
+Content-Type: application/json
+
+{
+    "path": "docs",
+    "name": "json.txt"
+}
+
+# NOTE: the 100 MB limit (400 / 413) can't be tested conveniently from a .http file.
+# Use a generated file instead, e.g. in PowerShell:
+#   fsutil file createnew big.bin 105000000
+#   curl.exe -i -X POST http://localhost:5000/api/files/cat -F "path=docs" -F "name=big.bin" -F "file=@big.bin"
+
+############################################################
+# 2. GET /api/files/ls : list a directory
+############################################################
+
+### 2.1 List "docs" -> 200, contains hello.txt (second version) and notes.md, but NOT nested.txt
+GET {{host}}/api/files/ls?path=docs
+
+### 2.2 List "docs/sub" -> 200, contains nested.txt only
+GET {{host}}/api/files/ls?path=docs/sub
+
+### 2.3 List an empty or non-existing directory -> 200 with [] (or 404, depending on your service)
+GET {{host}}/api/files/ls?path=does-not-exist
+
+### 2.4 Missing path parameter -> 400
+GET {{host}}/api/files/ls
+
+############################################################
+# 3. GET /api/files/find : search by tags and/or name
+############################################################
+
+### 3.1 By one tag -> hello.txt
+GET {{host}}/api/files/find?path=docs&tags=work
+
+### 3.2 By another tag -> notes.md
+GET {{host}}/api/files/find?path=docs&tags=personal
+
+### 3.3 By several tags (repeat the parameter) -> depends on your AND / OR logic
+GET {{host}}/api/files/find?path=docs&tags=work&tags=personal
+
+### 3.4 By several tags that one file has together -> hello.txt (AND: must match; OR: also matches)
+GET {{host}}/api/files/find?path=docs&tags=docs&tags=work
+
+### 3.5 By name fragment only -> hello.txt
+GET {{host}}/api/files/find?path=docs&nameQuery=hello
+
+### 3.6 By name fragment, different case -> shows whether search is case-insensitive
+GET {{host}}/api/files/find?path=docs&nameQuery=HELLO
+
+### 3.7 By tag AND name -> hello.txt
+GET {{host}}/api/files/find?path=docs&tags=work&nameQuery=hello
+
+### 3.8 By tag and a name that doesn't match -> []
+GET {{host}}/api/files/find?path=docs&tags=work&nameQuery=notes
+
+### 3.9 Tag that doesn't exist -> []
+GET {{host}}/api/files/find?path=docs&tags=nonexistent-tag
+
+### 3.10 No filters at all, only path -> everything in "docs" (or [] / 400, depending on your service)
+GET {{host}}/api/files/find?path=docs
+
+### 3.11 Search in the subdirectory -> nested.txt only if the name matches
+GET {{host}}/api/files/find?path=docs/sub&nameQuery=nested
+
+### 3.12 Missing path -> 400
+GET {{host}}/api/files/find?tags=work
+
+### 3.13 Special characters in the name -> must not break the query (no 500)
+GET {{host}}/api/files/find?path=docs&nameQuery=%25_%5C
+
+############################################################
+# 4. GET /api/files/cd : change directory
+############################################################
+
+### 4.1 Existing directory -> 200 { "path": "docs" }
+GET {{host}}/api/files/cd?path=docs
+
+### 4.2 Nested directory -> 200
+GET {{host}}/api/files/cd?path=docs/sub
+
+### 4.3 Non-existing directory -> currently still 200 (the endpoint does not validate yet)
+GET {{host}}/api/files/cd?path=does-not-exist
+
+### 4.4 Missing path -> 400
+GET {{host}}/api/files/cd
+
+############################################################
+# 5. GET /api/files/{id}/download
+############################################################
+
+### 5.1 Download hello.txt by the id returned from the first upload -> 200, body is the SECOND version
+GET {{host}}/api/files/{{uploadHello.response.body.$.id}}/download
+
+### 5.2 Download notes.md -> 200
+GET {{host}}/api/files/{{uploadNotes.response.body.$.id}}/download
+
+### 5.3 Download nested.txt -> 200
+GET {{host}}/api/files/{{uploadNested.response.body.$.id}}/download
+
+### 5.4 Non-existing id -> 404 (400 if your service throws ArgumentException, 500 if it throws something else uncaught)
+GET {{host}}/api/files/999999/download
+
+### 5.5 Invalid id -> 404 (the route constraint doesn't match; "id" must be an integer)
+GET {{host}}/api/files/abc/download
+
+### 5.6 Negative id -> 404 / 400
+GET {{host}}/api/files/-1/download
+
+############################################################
+# 6. DELETE /api/files/{id}
+############################################################
+
+### 6.1 Delete notes.md -> 204
+DELETE {{host}}/api/files/{{uploadNotes.response.body.$.id}}
+
+### 6.2 Deleted file is gone from the listing -> notes.md missing
+GET {{host}}/api/files/ls?path=docs
+
+### 6.3 Deleted file can't be downloaded -> 404
+GET {{host}}/api/files/{{uploadNotes.response.body.$.id}}/download
+
+### 6.4 Delete the same file again -> currently 204 (or an error, depending on your service)
+DELETE {{host}}/api/files/{{uploadNotes.response.body.$.id}}
+
+### 6.5 Delete a non-existing id -> 204 or 404, depending on your service (must not be 500)
+DELETE {{host}}/api/files/999999
+
+### 6.6 Invalid id -> 404
+DELETE {{host}}/api/files/abc
+
+### 6.7 Delete the nested file, then check that its directory is empty -> []
+DELETE {{host}}/api/files/{{uploadNested.response.body.$.id}}
+
+###
+GET {{host}}/api/files/ls?path=docs/sub
+
+############################################################
+# 7. END-TO-END: upload -> find -> download -> delete -> verify
+############################################################
+
+### 7.1 Upload
+# @name e2e
+POST {{host}}/api/files/cat
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="path"
+
+e2e
+--WebAppBoundary
+Content-Disposition: form-data; name="name"
+
+report.txt
+--WebAppBoundary
+Content-Disposition: form-data; name="tags"
+
+work
+--WebAppBoundary
+Content-Disposition: form-data; name="file"; filename="report.txt"
+Content-Type: text/plain
+
+End-to-end test content.
+--WebAppBoundary--
+
+### 7.2 Find it by tag and name
+GET {{host}}/api/files/find?path=e2e&tags=work&nameQuery=report
+
+### 7.3 Download it
+GET {{host}}/api/files/{{e2e.response.body.$.id}}/download
+
+### 7.4 Delete it
+DELETE {{host}}/api/files/{{e2e.response.body.$.id}}
+
+### 7.5 Verify it's gone -> []
+GET {{host}}/api/files/find?path=e2e&tags=work&nameQuery=report
+
+############################################################
+# 8. GRAPH (after files exist; links have no endpoint yet, so edges stay empty)
+############################################################
+
+### 8.1 Graph data -> nodes for the remaining files, edges []
+GET {{host}}/graph

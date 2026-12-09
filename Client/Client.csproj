@@ -62,4 +62,9 @@
         <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
     </ItemGroup>
 
+    <ItemGroup>
+        <Content Include="pages\*.html;pages\*.css;pages\*.js" Link="wwwroot\pages\%(Filename)%(Extension)" />
+        <Content Include="..\pictures\Logo.png" Link="wwwroot\pictures\Logo.png" />
+    </ItemGroup>
+
 </Project>
