@@ -26,8 +26,10 @@ namespace Server
             }.ConnectionString;
 
             // Add services to the container.
-
             builder.Services.AddControllers();
+
+            builder.Services.AddEndpointsApiExplorer();
+            builder.Services.AddSwaggerGen();
 
             builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 
@@ -36,7 +38,14 @@ namespace Server
             builder.Services.AddScoped<IGraphService, GraphService>();
             builder.Services.AddScoped<IFileStorageService, FileStorageService>();
 
+            builder.Services.AddSingleton<ILoggerService>(provider =>
+                new LoggerService("server_logs.txt"));
+
+
             var app = builder.Build();
+
+            app.UseSwagger();
+            app.UseSwaggerUI();
 
             using (var scope = app.Services.CreateScope())
             {
