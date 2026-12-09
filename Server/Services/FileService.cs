@@ -7,10 +7,11 @@ namespace Server.Services
 {
     public interface IFileService
     {
-        Task AddLinkAsync(int firstId, int secondId);
+        Task<bool> AddLinkAsync(int firstId, int secondId, CancellationToken ct);
         Task RemoveLinkAsync(int firstId, int secondId);
         Task<List<int>> GetLinkedFileIdsAsync(int fileId);
         Task<FileDto> SaveFileAsync(string name, string path, long size, Stream content, List<string>? tagNames, CancellationToken ct);
+        Task<bool> UpdateFileTagsAsync(int fileId, List<string> tagNames, CancellationToken ct);
         Task<List<FileDto>> GetFilesInDirectoryAsync(string path, CancellationToken ct);
         Task<List<FileDto>> FindFilesAsync(string path, List<string>? tags, string? nameQuery, CancellationToken ct);
         Task<FileDto> GetFileByIdAsync(int id, CancellationToken ct);
@@ -58,20 +59,26 @@ namespace Server.Services
             }
         }
 
-        public async Task AddLinkAsync(int firstId, int secondId)
+        public async Task<bool> AddLinkAsync(int firstId, int secondId, CancellationToken ct)
         {
             if (firstId == secondId)
                 throw new ArgumentException("A file cannot link to itself.");
 
-            // normalize: smaller id always goes first
+            var existingFileCount = await _db.Files
+                .CountAsync(file => file.Id == firstId || file.Id == secondId, ct);
+            if (existingFileCount != 2)
+                return false;
+
             int a = Math.Min(firstId, secondId);
             int b = Math.Max(firstId, secondId);
 
-            bool exists = await _db.FileLinks.AnyAsync(l => l.FileAId == a && l.FileBId == b);
-            if (exists) return;
+            bool exists = await _db.FileLinks.AnyAsync(link => link.FileAId == a && link.FileBId == b, ct);
+            if (exists)
+                return true;
 
-            _db.FileLinks.Add(new FileLinkEntity ( a, b ));
-            await _db.SaveChangesAsync();
+            _db.FileLinks.Add(new FileLinkEntity(a, b));
+            await _db.SaveChangesAsync(ct);
+            return true;
         }
 
         public async Task RemoveLinkAsync(int firstId, int secondId)
@@ -163,6 +170,19 @@ namespace Server.Services
                 Size = fileEntity.Size,
                 StoragePath = fileEntity.StoragePath
             };
+        }
+
+        public async Task<bool> UpdateFileTagsAsync(int fileId, List<string> tagNames, CancellationToken ct)
+        {
+            var file = await _db.Files
+                .Include(file => file.Tags)
+                .SingleOrDefaultAsync(file => file.Id == fileId, ct);
+            if (file == null)
+                return false;
+
+            await SetFileTagsAsync(file, tagNames, ct);
+            await _db.SaveChangesAsync(ct);
+            return true;
         }
 
         public async Task<List<FileDto>> GetFilesInDirectoryAsync(string path, CancellationToken ct)

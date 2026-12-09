@@ -58,6 +58,33 @@ namespace Server.Controllers
             return Ok(files);
         }
 
+        [HttpPut("{id:int}/tags")]
+        public async Task<IActionResult> UpdateFileTags(int id, [FromBody] List<string> tags, CancellationToken ct)
+        {
+            _logger.Log($"PUT /api/files/{id}/tags");
+            var updated = await _fileService.UpdateFileTagsAsync(id, tags, ct);
+            return updated ? NoContent() : NotFound();
+        }
+
+        [HttpPut("{id:int}/links/{linkedId:int}")]
+        public async Task<IActionResult> AddFileLink(int id, int linkedId, CancellationToken ct)
+        {
+            _logger.Log($"PUT /api/files/{id}/links/{linkedId}");
+            if (id == linkedId)
+                return BadRequest("A file cannot link to itself.");
+
+            var added = await _fileService.AddLinkAsync(id, linkedId, ct);
+            return added ? NoContent() : NotFound();
+        }
+
+        [HttpDelete("{id:int}/links/{linkedId:int}")]
+        public async Task<IActionResult> RemoveFileLink(int id, int linkedId)
+        {
+            _logger.Log($"DELETE /api/files/{id}/links/{linkedId}");
+            await _fileService.RemoveLinkAsync(id, linkedId);
+            return NoContent();
+        }
+
         [HttpGet("cd")]
         public async Task<IActionResult> ChangeDirectory([FromQuery] string path, CancellationToken ct)
         {

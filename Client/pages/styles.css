@@ -498,6 +498,12 @@ button.avatar {
   padding: 5px 0;
 }
 
+.connection-controls {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .icon-button {
   border: 0;
   background: transparent;

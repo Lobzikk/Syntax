@@ -1,0 +1,94 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  windows-client:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Install MAUI workload
+        run: dotnet workload install maui-windows
+
+      - name: Publish Windows x64 client
+        run: >-
+          dotnet publish Client/Client.csproj
+          --configuration Release
+          --framework net11.0-windows10.0.19041.0
+          --runtime win-x64
+          --self-contained true
+          -p:WindowsPackageType=None
+          -o artifacts/client
+
+      - name: Create client archive
+        shell: pwsh
+        run: Compress-Archive -Path artifacts/client/* -DestinationPath artifacts/Syntax-Client-win-x64.zip
+
+      - name: Upload client archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-client
+          path: artifacts/Syntax-Client-win-x64.zip
+          if-no-files-found: error
+
+  server-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish server image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Server/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/lobzikk/syntax-server:${{ github.ref_name }}
+            ghcr.io/lobzikk/syntax-server:latest
+
+  publish-release:
+    needs:
+      - windows-client
+      - server-image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download client archive
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-client
+          path: artifacts
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Syntax ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          files: artifacts/Syntax-Client-win-x64.zip
+          draft: false
+          prerelease: false
+          generate_release_notes: false

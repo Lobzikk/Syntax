@@ -24,6 +24,24 @@ public sealed class SyntaxApiClient(HttpClient httpClient)
         return GetAsync<List<ApiFile>>($"api/files/find?{string.Join('&', parameters)}", cancellationToken);
     }
 
+    public async Task UpdateFileTagsAsync(int id, IReadOnlyList<string> tags, CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.PutAsJsonAsync($"api/files/{id}/tags", tags, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task AddFileLinkAsync(int id, int linkedId, CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.PutAsync($"api/files/{id}/links/{linkedId}", content: null, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
+    public async Task RemoveFileLinkAsync(int id, int linkedId, CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.DeleteAsync($"api/files/{id}/links/{linkedId}", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public Task<List<ApiTag>> ListTagsAsync(CancellationToken cancellationToken = default) =>
         GetAsync<List<ApiTag>>("api/tags", cancellationToken);
 

@@ -225,6 +225,8 @@ async function selectFile(fileId) {
 }
 
 async function renderDocuments() {
+  const linkedIds = new Set((graph.edges || []).filter((edge) => edge.from === selectedFile?.id || edge.to === selectedFile?.id)
+    .map((edge) => edge.from === selectedFile?.id ? edge.to : edge.from));
   app.innerHTML = `
     <div class="frame">
       ${header()}
@@ -255,7 +257,6 @@ async function renderDocuments() {
                 <button type="button" data-format="italic" title="Курсив"><i>К</i></button>
                 <button type="button" data-format="formatBlock" data-value="h2">Заголовок</button>
                 <button type="button" data-format="insertUnorderedList">Список</button>
-                <button type="button" data-action="insert-link">Ссылка</button>
               </div>
               <div class="doc-copy" contenteditable="true" data-field="content" aria-label="Текст документа">${selectedFile.content}</div>
             ` : selectedFile ? `
@@ -269,11 +270,9 @@ async function renderDocuments() {
         </main>
         <aside class="side right file-details">
           <section><p class="eyebrow">Теги</p><div class="tag-list">${(selectedFile?.tags || []).map((tag) =>
-            selectedFile.content === null
-              ? `<span class="tag">${escapeHtml(tag)}</span>`
-              : `<button class="tag removable-tag" data-remove-tag="${escapeHtml(tag)}">${escapeHtml(tag)} ×</button>`
-          ).join("")}</div>${selectedFile?.content != null ? `<button class="btn" data-action="add-tag">+ Добавить тег</button>` : ""}</section>
-          <section><p class="eyebrow">Связи</p><div class="connection-list" id="file-connections"></div></section>
+            `<button class="tag removable-tag" data-remove-tag="${escapeHtml(tag)}">${escapeHtml(tag)} ×</button>`
+          ).join("")}</div>${selectedFile ? `<button class="btn" data-action="add-tag">+ Добавить тег</button>` : ""}</section>
+          <section><p class="eyebrow">Связанные файлы</p><div class="connection-list" id="file-connections"></div>${selectedFile ? `<div class="connection-controls"><select class="input" id="link-file-select" aria-label="Выбрать файл для связи"><option value="">Выберите файл…</option>${graph.nodes.filter((node) => node.id !== selectedFile.id && !linkedIds.has(node.id)).map((node) => `<option value="${node.id}">${escapeHtml(node.fullPath)}</option>`).join("")}</select><button class="btn" data-action="link-file">Связать файлы</button></div>` : ""}</section>
           <section><p class="eyebrow">О файле</p>${selectedFile ? `<p class="muted">${escapeHtml(selectedFile.name)}</p><p class="muted">${formatSize(selectedFile.size)}</p>` : ""}</section>
         </aside>
       </div>
@@ -281,14 +280,11 @@ async function renderDocuments() {
 
   if (!selectedFile) return;
   try {
-    const result = graph;
-    const linkedIds = new Set((result.edges || []).filter((edge) => edge.from === selectedFile.id || edge.to === selectedFile.id)
-      .map((edge) => edge.from === selectedFile.id ? edge.to : edge.from));
-    const allNodes = new Map((result.nodes || []).map((node) => [node.id, node.fullPath.split("/").filter(Boolean).at(-1) || ""]));
+    const allNodes = new Map((graph.nodes || []).map((node) => [node.id, node.fullPath.split("/").filter(Boolean).at(-1) || ""]));
     const linkedMarkup = [...linkedIds].map((id) => `
-      <div class="connection-row"><button class="text-link" data-linked-file="${id}">${escapeHtml((allNodes.get(id) || "").replace(/\.[^.]+$/, ""))}</button></div>
+      <div class="connection-row"><button class="text-link" data-linked-file="${id}">${escapeHtml((allNodes.get(id) || "").replace(/\.[^.]+$/, ""))}</button><button class="icon-button" data-unlink-file="${id}" aria-label="Убрать связь" title="Убрать связь">×</button></div>
     `).join("");
-    app.querySelector("#file-connections").innerHTML = linkedMarkup;
+    app.querySelector("#file-connections").innerHTML = linkedMarkup || `<p class="muted">Связей пока нет.</p>`;
   } catch (error) {
     reportError(error);
   }
@@ -421,16 +417,35 @@ async function downloadFile(file) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+async function linkSelectedFile() {
+  if (!selectedFile) return;
+  const linkedId = Number(app.querySelector("#link-file-select").value);
+  if (!linkedId) throw new Error("Выберите файл для связи.");
+  await api("files.link.add", { id: selectedFile.id, linkedId });
+  await loadCurrentDirectory();
+  selectedFile = { ...files.find((file) => file.id === selectedFile.id), content: selectedFile.content };
+  await renderDocuments();
+  notice("Связь между файлами создана.");
+}
+
+async function unlinkSelectedFile(linkedId) {
+  if (!selectedFile) return;
+  await api("files.link.remove", { id: selectedFile.id, linkedId: Number(linkedId) });
+  await loadCurrentDirectory();
+  selectedFile = { ...files.find((file) => file.id === selectedFile.id), content: selectedFile.content };
+  await renderDocuments();
+  notice("Связь между файлами удалена.");
+}
+
 async function updateFileTags(nextTags) {
   if (!selectedFile) return;
-  const previousTags = selectedFile.tags;
-  selectedFile.tags = nextTags;
-  try {
-    await saveDocument();
-  } catch (error) {
-    selectedFile.tags = previousTags;
-    throw error;
-  }
+  const fileId = selectedFile.id;
+  const content = selectedFile.content;
+  await api("files.tags", { id: fileId, tags: nextTags });
+  await loadCurrentDirectory();
+  selectedFile = { ...files.find((file) => file.id === fileId), content };
+  await renderDocuments();
+  notice("Теги файла сохранены.");
 }
 
 async function addTagToFile() {
@@ -763,6 +778,9 @@ async function handleClick(event) {
     return;
   }
 
+  const unlinkButton = event.target.closest("[data-unlink-file]");
+  if (unlinkButton) return unlinkSelectedFile(unlinkButton.dataset.unlinkFile);
+
   const deleteTag = event.target.closest("[data-delete-tag]");
   if (deleteTag) {
     if (!window.confirm(`Удалить тег «${deleteTag.dataset.deleteTag}» на сервере?`)) return;
@@ -795,13 +813,7 @@ async function handleClick(event) {
     case "add-tag": return addTagToFile();
     case "download-file": return selectedFile && downloadFile(selectedFile);
     case "retry": return loadPage();
-    case "insert-link": {
-      const url = window.prompt("Адрес ссылки:", "https://");
-      if (url && /^(https?:|mailto:)/i.test(url.trim())) {
-        document.execCommand("createLink", false, url.trim());
-      }
-      return;
-    }
+    case "link-file": return linkSelectedFile();
     case "zoom-in": graphScale = Math.min(2.5, graphScale + 0.15); return drawGraph();
     case "zoom-out": graphScale = Math.max(0.5, graphScale - 0.15); return drawGraph();
     case "zoom-reset": graphScale = 1; return drawGraph();
