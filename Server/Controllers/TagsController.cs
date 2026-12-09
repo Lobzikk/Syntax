@@ -10,13 +10,18 @@ namespace Server.Controllers
     public class TagsController : ControllerBase
     {
         private readonly ITagService _tags;
-        public TagsController(ITagService tags)
+        private readonly ILoggerService _logger;
+
+        public TagsController(ITagService tags, ILoggerService logger)
         {
             _tags = tags;
+            _logger = logger;
         }
+
         [HttpGet]
         public async Task<ActionResult<List<TagDto>>> GetAll()
         {
+            _logger.Log("GET /api/tags");
             return Ok(await _tags.GetAllAsync());
         }
 
@@ -24,6 +29,7 @@ namespace Server.Controllers
         [HttpPut]
         public async Task<IActionResult> ReplaceAll(List<TagDto> newList)
         {
+            _logger.Log("PUT /api/tags");
             await _tags.ReplaceAllAsync(newList);
             return NoContent();
         }
@@ -32,6 +38,7 @@ namespace Server.Controllers
         [HttpPost("new")]
         public async Task<ActionResult<TagDto>> Create(CreateTagRequest request)
         {
+            _logger.Log("POST /api/tags/new");
             return Ok(await _tags.CreateAsync(request));
         }
 
@@ -39,6 +46,7 @@ namespace Server.Controllers
         [HttpDelete("delete")]
         public async Task<IActionResult> Delete([FromQuery] List<string> names)
         {
+            _logger.Log("DELETE /api/tags/delete");
             await _tags.DeleteAsync(names);
             return NoContent();
         }

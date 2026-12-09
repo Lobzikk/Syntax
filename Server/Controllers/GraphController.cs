@@ -11,13 +11,18 @@ namespace Server.Controllers
     public class GraphController : ControllerBase
     {
         private readonly IGraphService _graph;
-        public GraphController(IGraphService graph)
+        private readonly ILoggerService _logger;
+
+        public GraphController(IGraphService graph, ILoggerService logger)
         {
             _graph = graph;
+            _logger = logger;
         }
+
         [HttpGet]
         public async Task<ActionResult<GraphDto>> Get()
         {
+            _logger.Log("GET /api/graph");
             return Ok(await _graph.GetGraphDataAsync());
         }
     }
